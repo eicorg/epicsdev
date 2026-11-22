@@ -37,6 +37,12 @@ python -m epicsdev.multiadc -C 100 -n 1000
 ```
 To change the data publication frequency, modify the `sleep` PV: `pvput multiadc:0:sleep .1`.
 
+#### PV-put logging
+To start a PV-put server, which handles auditing and logging when a user or client writes a new value to a Process Variable (PV):
+```bash
+python -m epicsdev.putlog /tmp/putlog.log
+```
+
 #### Quick GUI
 To control and plot the server's PVs, you can use the lightweight GUI tools `pypeto` and `pvplot`.
 
