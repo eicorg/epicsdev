@@ -2,11 +2,12 @@
 # pylint: disable=invalid-name
 # pylint: disable=line-too-long
 # pylint: disable=broad-exception-caught
-__version__= 'v3.3.5 2026-11-15'# replace colons in prefix with double underscores for file name, to avoid problems with colons in file names
+__version__= 'v3.4.0 2026-12-01'# improved server cleanup and PV list handling
 #TODO: publish with ifChanged=True, does not work for arrays
 #TODO: ifChanged does not work for enums
 
 import sys
+import signal
 import time
 from time import perf_counter as timer
 from datetime import datetime
@@ -22,6 +23,7 @@ from p4p.server.thread import SharedPV
 from p4p.client.thread import Context
 
 #``````````````````Constants
+HOSTNAME = gethostname().split('.', 1)[0]
 PeriodicUpdateInterval = 10. # seconds
 AutosaveInterval = 60. # seconds, interval for saving PV values to a file for autosave feature.
 AutosaveDefaultDirectory = '/operations/app_store/pvCache/'# Fallback autosave directory when OPERATIONS is not set.
@@ -60,7 +62,7 @@ class C_():
     lastPutTime = time.time()# last time when a put operation was performed.
     lastAutosaveTime = 0.# last time when the cache was saved to a file.
     putlogPV = None # name of the PV where put operations are logged. If None, then put operations are not logged.
-
+    listPath = None # path to the file where the list of PVs is saved.
 #```````````````````Helper methods````````````````````````````````````````````
 def serverState():
     """Return current server state. That is the value of the server PV, but
@@ -357,7 +359,7 @@ def create_pvDefs(pvDefs=None, pvcache=None):
 
 # Mandatory PVs for all servers, that are created by default.
 # EPICS PVs for iocStats, see https://epics.anl.gov/base/R3-14/7-docs/iocstats.html
-['HOSTNAME',    'Server host name',  gethostname()],
+['HOSTNAME',    'Server host name',  HOSTNAME],
 ['VERSION',     'Program version',  'epicsdev '+__version__],
 ['HEARTBEAT',   'Server heartbeat, Increments once per second', 0., {U:'S'}],
 ['UPTIME',      'Server uptime in seconds', '', {U:'S'}],
@@ -482,13 +484,13 @@ def init_epicsdev(prefix:str, pvDefs:list, verbose=0, serverStateChanged=None,
 
     # Save list of PVs to a file, if requested.
     if listDir != '':
-        listDir = '/tmp/pvlist/' if listDir is None else listDir
+        listDir = '/tmp/pvlist' if listDir is None else listDir
         if not os.path.exists(listDir):
             os.makedirs(listDir)
         safe_prefix = prefix[:-1].replace(':', '__')
-        filepath = f'{listDir}{safe_prefix}.txt'
-        printi(f'Writing list of PVs to {filepath}')
-        with open(filepath, 'w', encoding="utf-8") as f:
+        C_.listPath = f'{listDir}/{HOSTNAME}-{safe_prefix}.txt'
+        printi(f'Writing list of PVs to {C_.listPath}')
+        with open(C_.listPath, 'w', encoding="utf-8") as f:
             for _pvname in pvs:
                 f.write(_pvname + '\n')
     printi(f'Hosting {len(pvs)} PVs')
@@ -497,6 +499,42 @@ def init_epicsdev(prefix:str, pvDefs:list, verbose=0, serverStateChanged=None,
     C_.startTime = time.time()
     threading.Thread(target=_heartbeat_thread, daemon=True).start()
     return pvs
+
+def _handle_shutdown(signum, frame):
+    """Exit through the cleanup block when termination is requested."""
+    try:
+        os.write(2, f'Received {signal.Signals(signum).name}; shutting down\n'.encode())
+    finally:
+        raise SystemExit(128 + signum)
+
+def init_server(_server):
+    """Initialize the EPICS server, print the actual bound ports, and publish the server hostname."""
+    signal.signal(signal.SIGTERM, _handle_shutdown)
+    #print(f'SIGTERM handler installed: PID={os.getpid()}, module={os.path.abspath(__file__)}',
+    #      file=sys.stderr, flush=True)
+    current_config = _server.conf()
+    # This returns the actual, real-time bound ports assigned by the OS
+    actual_tcp_port = current_config.get('EPICS_PVA_SERVER_PORT')
+    actual_udp_port = current_config.get('EPICS_PVA_BROADCAST_PORT')
+    printi(f"Server successfully bound to actual TCP Port: {actual_tcp_port}")
+    printi(f"Discovery searching on actual UDP Port: {actual_udp_port}")
+    publish('HOSTNAME', f'{HOSTNAME}:{actual_tcp_port}')
+
+def cleanup_server(server):
+    """Cleanup the server by writing cache if necessary and stopping the server."""
+    try:
+        if C_.cachefd is not None:
+            try:
+                write_cache()
+            finally:
+                C_.cachefd.close()
+    finally:
+        server.stop()
+    if C_.listPath is not None:
+        # Remove the list file if it exists.
+        if os.path.exists(C_.listPath):
+            os.remove(C_.listPath)
+    printi('Server cleanup complete')
 
 def _heartbeat_thread():
     """Thread to update heartbeat and uptime PVs."""
@@ -632,13 +670,11 @@ if __name__ == "__main__":
     # The rest of options are not essential, they can be controlled at runtime using PVs.
     parser.add_argument('-n', '--npoints', type=int, default=100, help=
 'Number of points in the waveform')
-    parser.add_argument('-p', '--putlogPV', nargs='?', default='', help=
-'PV name for logging put operations. If given without argument, then putlog is disabled. If not given, then putlog is set to "putlog:dump".')
+    parser.add_argument('-p', '--putlogPV', nargs='?', default='putlog:dump', help=
+'PV name for logging put operations. If given without argument, then putlog is disabled')
     parser.add_argument('-v', '--verbose', action='count', default=0, help=
 'Show more log messages (-vv: show even more)') 
     pargs = parser.parse_args()
-    if pargs.putlogPV == '':
-        pargs.putlogPV = 'putlog:dump'
     print(pargs)
 
     # Initialize epicsdev and PVs
@@ -658,13 +694,21 @@ if __name__ == "__main__":
     # and exited by setting server PV to 'Exit'.
     # The performance metrics are updated every {PeriodicUpdateInterval} seconds.
     server = Server(providers=[PVs])
-    printi(f'Server started. Sleeping per cycle: {repr(pvv("sleep"))} S.')
-    while True:
-        state = serverState()
-        if state.startswith('Exit'):
-            break
-        if not state.startswith('Stop'):
-            poll()
-        if not sleep():# Sleep and update performance metrics periodically
-            periodic_update()
+
+    try:
+        init_server(server)
+        printi(f'Server started. Sleeping per cycle: {repr(pvv("sleep"))} S.')
+        while True:
+            state = serverState()
+            if state.startswith('Exit'):
+                break
+            if not state.startswith('Stop'):
+                poll()
+            if not sleep():# Sleep and update performance metrics periodically
+                periodic_update()
+    except KeyboardInterrupt:
+        printi('Server interrupted and is exiting')
+    finally:
+        #printi('Server cleanup starting', file=sys.stderr, flush=True)
+        cleanup_server(server)
     printi('Server is exited')

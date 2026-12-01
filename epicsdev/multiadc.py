@@ -1,7 +1,6 @@
 """Simulated multi-channel ADC device server using epicsdev module."""
 # pylint: disable=invalid-name
-__version__= 'v3.3.4 2026-11-12'# print elapsed times when verbose level is set
-
+__version__= 'v3.4.0 2026-12-01'# using epicsdev 3.4.0
 from dataclasses import dataclass
 import time
 import argparse
@@ -141,6 +140,8 @@ parser.add_argument('-l', '--list', default=None, nargs='?', help=
 'Directory to save list of all generated PVs, if None, then </tmp/pvlist/><prefix> is assumed.')
 parser.add_argument('-i', '--instance', default='0', help=
 'Device index, the PV name will be <device><index>:') 
+parser.add_argument('-p', '--putlogPV', nargs='?', default='putlog:dump', help=
+'PV name for logging put operations. If given without argument, then putlog is disabled')
 parser.add_argument('-v', '--verbose', action='count', default=0, help=
 'Show more log messages (-vv: show even more)') 
 parser.add_argument('device', nargs='?', default='multiadc:', help=
@@ -149,8 +150,6 @@ parser.add_argument('device', nargs='?', default='multiadc:', help=
 # These arguments are optional and can be modified at runtime using PVs.
 parser.add_argument('-n', '--npoints', type=int, default=100, help=
 'Number of points in each waveform')
-parser.add_argument('-p', '--putlogPV', nargs='?', default='', help=
-'PV name for logging put operations. Empty means default putlog:dump.')
 
 pargs = parser.parse_args()
 edev.printvv(f'pargs: {pargs}')
@@ -174,20 +173,20 @@ server = edev.Server(providers=[PVs])
 edev.printi((f'Server for {pargs.prefix} started. Sleeping per cycle: '
                 f'{repr(edev.pvv("sleep"))} S.'))
 
-# Main server loop. Polls for updates and handles server state transitions.
 try:
+    edev.init_server(server)
+    edev.printi(f'Server started. Sleeping per cycle: {repr(edev.pvv("sleep"))} S.')
     while True:
         state = edev.serverState()
         if state.startswith('Exit'):
             break
         if not state.startswith('Stop'):
             poll()
-        if not edev.sleep():
+        if not edev.sleep():# Sleep and update performance metrics periodically
             periodic_update()
 except KeyboardInterrupt:
-    edev.printi('Keyboard interrupt received, exiting main loop...')
-    edev.set_server('Exit')
-except OSError:
-    pass
-
+    edev.printi('Server interrupted and is exiting')
+finally:
+    #printi('Server cleanup starting', file=sys.stderr, flush=True)
+    edev.cleanup_server(server)
 edev.printi('Server is exited')
