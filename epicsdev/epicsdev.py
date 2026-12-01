@@ -2,7 +2,7 @@
 # pylint: disable=invalid-name
 # pylint: disable=line-too-long
 # pylint: disable=broad-exception-caught
-__version__= 'v3.4.0 2026-12-01'# improved server cleanup and PV list handling
+__version__= 'v3.4.1 2026-12-01'# simplified handling of --list argument
 #TODO: publish with ifChanged=True, does not work for arrays
 #TODO: ifChanged does not work for enums
 
@@ -411,7 +411,7 @@ def init_epicsdev(prefix:str, pvDefs:list, verbose=0, serverStateChanged=None,
     serverStateChanged is a function that will be called when the server state changes. It should have the signature:
         def serverStateChanged(newState:str):
         where newState is the new state of the server ('Start', 'Stop', 'Exit', 'Clear').
-    listDir is a string that specifies the directory where the list of PVs will be saved. If '', then no list will be saved.
+    listDir is a string that specifies the directory where the list of PVs will be saved.
     autosaveDir is a string that specifies the directory where the autosave file will be saved. If None, then no autosave will be performed.
     recall is a boolean that specifies whether to load initial values from the autosave file. If False, then the initial values will be taken from the PV definitions.
     """
@@ -483,8 +483,7 @@ def init_epicsdev(prefix:str, pvDefs:list, verbose=0, serverStateChanged=None,
         printw('PutLog feature is disabled.')
 
     # Save list of PVs to a file, if requested.
-    if listDir != '':
-        listDir = '/tmp/pvlist' if listDir is None else listDir
+    if listDir is not None:
         if not os.path.exists(listDir):
             os.makedirs(listDir)
         safe_prefix = prefix[:-1].replace(':', '__')
@@ -664,14 +663,14 @@ if __name__ == "__main__":
 'Device name, the PV name will be <device><index>:')
     parser.add_argument('-i', '--index', default='0', help=
 'Device index, the PV name will be <device><index>:') 
-    parser.add_argument('-l', '--list', nargs='?', help=(
-'Directory to save list of all generated PVs, if no directory is given, '
-'then </tmp/pvlist/><prefix> is assumed.'))
+    parser.add_argument('-l', '--list', nargs='?', default='/tmp/pvlist', help=(
+'Directory to save list of all generated PVs. If given without argument, then no list is saved.'))
+    parser.add_argument('-p', '--putlogPV', nargs='?', default='putlog:dump', help=
+'PV name for logging put operations. If given without argument, then putlog is disabled')
+
     # The rest of options are not essential, they can be controlled at runtime using PVs.
     parser.add_argument('-n', '--npoints', type=int, default=100, help=
 'Number of points in the waveform')
-    parser.add_argument('-p', '--putlogPV', nargs='?', default='putlog:dump', help=
-'PV name for logging put operations. If given without argument, then putlog is disabled')
     parser.add_argument('-v', '--verbose', action='count', default=0, help=
 'Show more log messages (-vv: show even more)') 
     pargs = parser.parse_args()

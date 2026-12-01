@@ -1,6 +1,6 @@
 """Simulated multi-channel ADC device server using epicsdev module."""
 # pylint: disable=invalid-name
-__version__= 'v3.4.0 2026-12-01'# using epicsdev 3.4.0
+__version__= 'v3.4.1 2026-12-01'# using epicsdev 3.4.1
 from dataclasses import dataclass
 import time
 import argparse
@@ -136,8 +136,8 @@ parser.add_argument('-C', '--channels', type=int, default=6, help=
 'Number of channels per device, each channel hosts a waveform, its mean and peak2peak amplitude')
 # parser.add_argument('-e', '--external', help=
 # 'Name of external PV, which controls the server, if 0 then it will be <device>0:')
-parser.add_argument('-l', '--list', default=None, nargs='?', help=
-'Directory to save list of all generated PVs, if None, then </tmp/pvlist/><prefix> is assumed.')
+parser.add_argument('-l', '--list', nargs='?', default='/tmp/pvlist', help=(
+'Directory to save list of all generated PVs. If given without argument, then no list is saved.'))
 parser.add_argument('-i', '--instance', default='0', help=
 'Device index, the PV name will be <device><index>:') 
 parser.add_argument('-p', '--putlogPV', nargs='?', default='putlog:dump', help=

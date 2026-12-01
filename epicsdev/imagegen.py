@@ -7,7 +7,7 @@ the underlying blob pattern.
 PVs representing image rows and statistics PVs are updated periodically.
 """
 # pylint: disable=invalid-name
-__version__= 'v3.3.6 11-15-2023'# fixed missing timer()
+__version__= 'v3.4.1 2026-12-01'# using epicsdev 3.4.1
 import argparse
 from dataclasses import dataclass
 from time import perf_counter as timer
@@ -212,9 +212,12 @@ parser.add_argument("-t", "--throughputTest", nargs="?", default="", help=
     "Options for high-throughput testing: -gr publishes array PVs, '"
     "-gs publishes statistics PVs, -grs publishes both"                    )
 parser.add_argument("-i", "--instance", default="0")
+parser.add_argument('-l', '--list', nargs='?', default='/tmp/pvlist', help=(
+'Directory to save list of all generated PVs. If given without argument, then no list is saved.'))
 parser.add_argument("-s", "--shape", default="120,120", help=
     "Initial number of rows and columns in the image."  )
-parser.add_argument("-p", "--putlogPV", default="putlog:dump")
+parser.add_argument('-p', '--putlogPV', nargs='?', default='putlog:dump', help=
+'PV name for logging put operations. If given without argument, then putlog is disabled')
 parser.add_argument("-r", "--rotate", type=float, default=0.0, help=
     "Rotate the image by this angle (degrees) before publishing")
 parser.add_argument("-v", "--verbose", action="count", default=0)
@@ -222,20 +225,17 @@ parser.add_argument('device', nargs='?', default='image:', help=
     'Device name, the prefix for all generated PVs <prefix><instance>:')
 pargs = parser.parse_args()
 pargs.nrows, pargs.ncols = [int(s) for s in pargs.shape.split(',')]
-edev.printi(f"Parsed arguments: {pargs}")
+#edev.printi(f"Parsed arguments: {pargs}")
 if pargs.rotate != 0.0:
     edev.printi(f"Image will be rotated by {pargs.rotate} degrees before publishing")
 
 prefix = f"{pargs.device}{pargs.instance}:"
-pvs = edev.init_epicsdev(
-    prefix,
-    my_pv_defs(),
-    pargs.verbose,
-    None,
-    None,
-    pargs.autosave,
-    pargs.recall,
-    pargs.putlogPV,
+pvs = edev.init_epicsdev(prefix, my_pv_defs(), pargs.verbose,
+    serverStateChanged=None,
+    listDir=pargs.list,
+    autosaveDir=pargs.autosave,
+    recall=pargs.recall,
+    putlogPV=pargs.putlogPV,
 )
 
 publish_image()
@@ -244,13 +244,20 @@ edev.set_server("Start")
 server = edev.Server(providers=[pvs])
 edev.printi(f"Server started. Sleeping per cycle: {repr(edev.pvv('sleep'))} S.")
 
-while True:
-    state = edev.serverState()
-    if state.startswith("Exit"):
-        break
-    if not state.startswith('Stop'):
-        poll()
-    if not edev.sleep():# Sleep and update performance metrics periodically
-        periodic_update()
-
-edev.printi("Server exited")
+try:
+    edev.init_server(server)
+    edev.printi(f'Server started. Sleeping per cycle: {repr(edev.pvv("sleep"))} S.')
+    while True:
+        state = edev.serverState()
+        if state.startswith('Exit'):
+            break
+        if not state.startswith('Stop'):
+            poll()
+        if not edev.sleep():# Sleep and update performance metrics periodically
+            periodic_update()
+except KeyboardInterrupt:
+    edev.printi('Server interrupted and is exiting')
+finally:
+    #printi('Server cleanup starting', file=sys.stderr, flush=True)
+    edev.cleanup_server(server)
+edev.printi('Server is exited')
