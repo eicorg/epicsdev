@@ -1,6 +1,7 @@
 """Simulated multi-channel ADC device server using epicsdev module."""
 # pylint: disable=invalid-name
-__version__= 'v3.4.1 2026-12-01'# using epicsdev 3.4.1
+# pylint: disable=line-too-long
+__version__= 'v3.4.2 2026-12-01'# using epicsdev 3.4.1
 from dataclasses import dataclass
 import time
 import argparse
@@ -18,7 +19,7 @@ def myPVDefs():
     # Define PVs for the multi-channel ADC server.
     pvDefs = [
 #['externalControl', 'Name of external PV, which controls the server',
-#    'Start Stop Clear Exit Started Stopped Exited'.split(), {F:'W'}], 
+#    'Start Stop Clear Exit Started Stopped Exited'.split(), {F:'W'}],
 ['noiseLevel',  'Noise amplitude', 1.E-4, {SET:set_noise, U:'V'}],
 ['tAxis',       'Full scale of horizontal axis', [0.], {U:'S'}],
 ['recordLength','Max number of points', 100,
@@ -123,7 +124,7 @@ def periodic_update():
     C_.cyclesSinceUpdate = 0
     for key in ElapsedTime:
         ElapsedTime[key] = 0.
-    
+
 # Argument parsing
 parser = argparse.ArgumentParser(description = __doc__,
     formatter_class=argparse.ArgumentDefaultsHelpFormatter,

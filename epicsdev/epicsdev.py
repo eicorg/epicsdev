@@ -2,7 +2,7 @@
 # pylint: disable=invalid-name
 # pylint: disable=line-too-long
 # pylint: disable=broad-exception-caught
-__version__= 'v3.4.1 2026-12-01'# simplified handling of --list argument
+__version__= 'v3.4.2 2026-12-01'# Corrected CA_CONNECT_COUNT PV, no colons in autosaveFile
 #TODO: publish with ifChanged=True, does not work for arrays
 #TODO: ifChanged does not work for enums
 
@@ -40,7 +40,7 @@ np.dtype('uint32'):'I', np.dtype('int64'):'l', np.dtype('uint64'):'L',
 np.dtype('float32'):'f', np.dtype('float64'):'d'}
 
 #``````````````````Module Storage`````````````````````````````````````````````
-def _serverStateChanged(newState:str):
+def _serverStateChanged(_newState:str):
     """Dummy serverStateChanged function"""
     return
 
@@ -63,6 +63,9 @@ class C_():
     lastAutosaveTime = 0.# last time when the cache was saved to a file.
     putlogPV = None # name of the PV where put operations are logged. If None, then put operations are not logged.
     listPath = None # path to the file where the list of PVs is saved.
+    portTCP = None # port number of the server for PVAccess.
+    portUDP = None # port number of the server for discovery.
+
 #```````````````````Helper methods````````````````````````````````````````````
 def serverState():
     """Return current server state. That is the value of the server PV, but
@@ -421,6 +424,7 @@ def init_epicsdev(prefix:str, pvDefs:list, verbose=0, serverStateChanged=None,
         sys.exit(1)
     printi(f'Initializing epicsdev with prefix {prefix}')
     C_.prefix = prefix
+    safePrefix = prefix[:-1].replace(':','__')
     C_.verbose = verbose
 
     # Check if the server is already running by trying to get the value of HOSTNAME PV.
@@ -445,7 +449,7 @@ def init_epicsdev(prefix:str, pvDefs:list, verbose=0, serverStateChanged=None,
             autosaveDir = AutosaveDefaultDirectory
     if recall and autosaveDir is not None:
         try:
-            autosaveFile = os.path.join(autosaveDir, f'{prefix[:-1]}.cache')
+            autosaveFile = os.path.join(autosaveDir, f'{safePrefix}.cache')
             with open(autosaveFile, "r", encoding="utf-8") as json_file:
                 pvcache = json.load(json_file)
         except Exception:
@@ -464,7 +468,7 @@ def init_epicsdev(prefix:str, pvDefs:list, verbose=0, serverStateChanged=None,
         except PermissionError:
             printe(f'Permission denied to create {autosaveDir}. You can define the root directory in OPERATIONS environment variable or disable autosaving.')
             sys.exit(1)
-        autosaveFile = os.path.join(autosaveDir, f'{prefix[:-1]}.cache')
+        autosaveFile = os.path.join(autosaveDir, f'{safePrefix}.cache')
         C_.cachefd = open(autosaveFile, 'w', encoding="utf-8")
         printi(f'Autosave enabled. Saving to {autosaveFile}')
     else:
@@ -486,8 +490,7 @@ def init_epicsdev(prefix:str, pvDefs:list, verbose=0, serverStateChanged=None,
     if listDir is not None:
         if not os.path.exists(listDir):
             os.makedirs(listDir)
-        safe_prefix = prefix[:-1].replace(':', '__')
-        C_.listPath = f'{listDir}/{HOSTNAME}-{safe_prefix}.txt'
+        C_.listPath = f'{listDir}/{HOSTNAME}-{safePrefix}.txt'
         printi(f'Writing list of PVs to {C_.listPath}')
         with open(C_.listPath, 'w', encoding="utf-8") as f:
             for _pvname in pvs:
@@ -499,7 +502,7 @@ def init_epicsdev(prefix:str, pvDefs:list, verbose=0, serverStateChanged=None,
     threading.Thread(target=_heartbeat_thread, daemon=True).start()
     return pvs
 
-def _handle_shutdown(signum, frame):
+def _handle_shutdown(signum, _frame):
     """Exit through the cleanup block when termination is requested."""
     try:
         os.write(2, f'Received {signal.Signals(signum).name}; shutting down\n'.encode())
@@ -513,13 +516,13 @@ def init_server(_server):
     #      file=sys.stderr, flush=True)
     current_config = _server.conf()
     # This returns the actual, real-time bound ports assigned by the OS
-    actual_tcp_port = current_config.get('EPICS_PVA_SERVER_PORT')
-    actual_udp_port = current_config.get('EPICS_PVA_BROADCAST_PORT')
-    printi(f"Server successfully bound to actual TCP Port: {actual_tcp_port}")
-    printi(f"Discovery searching on actual UDP Port: {actual_udp_port}")
-    publish('HOSTNAME', f'{HOSTNAME}:{actual_tcp_port}')
+    C_.portTCP = int(current_config.get('EPICS_PVA_SERVER_PORT'))
+    C_.portUDP = int(current_config.get('EPICS_PVA_BROADCAST_PORT'))
+    printi(f"Server successfully bound to actual TCP Port: {C_.portTCP}")
+    printi(f"Discovery searching on actual UDP Port: {C_.portUDP}")
+    publish('HOSTNAME', f'{HOSTNAME}:{C_.portTCP}')
 
-def cleanup_server(server):
+def cleanup_server(_server):
     """Cleanup the server by writing cache if necessary and stopping the server."""
     try:
         if C_.cachefd is not None:
@@ -528,7 +531,7 @@ def cleanup_server(server):
             finally:
                 C_.cachefd.close()
     finally:
-        server.stop()
+        _server.stop()
     if C_.listPath is not None:
         # Remove the list file if it exists.
         if os.path.exists(C_.listPath):
@@ -541,6 +544,20 @@ def _heartbeat_thread():
         time.sleep(1)
         publish('HEARTBEAT', pvv('HEARTBEAT')+1)
         publish('UPTIME', round(time.time() - C_.startTime, 1))
+
+def get_active_tcp_connections(port:int):
+    """Return the number of active TCP connections to the given port for this process."""
+    current_pid = os.getpid()
+    process = psutil.Process(current_pid)
+    count = 0
+    # Iterate through all TCP connections held by this process
+    for conn in process.net_connections(kind='tcp'):
+        #print(f'Connection: laddr={conn.laddr}, raddr={conn.raddr}, status={conn.status}, cport={conn.laddr.port}, port={port}')
+        # Check if the local address matches your server port
+        # and ensure the state is ESTABLISHED
+        if conn.laddr.port == port and conn.status == 'ESTABLISHED':
+            count += 1
+    return count
 
 def sleep():
     """Sleep function to be called in the main loop. It updates cycleTime PV
@@ -562,7 +579,7 @@ def sleep():
         publish('cycle', C_.cycle)
         publish('cycleTime', avgCycleTime)
         publish('CPU_LOAD', round(psutil.cpu_percent(),1))
-        publish('CA_CONN_COUNT', len(psutil.net_connections(kind='tcp')))
+        publish('CA_CONN_COUNT', get_active_tcp_connections(C_.portTCP))
         C_.lastUpdateTime = tnow
         C_.cycleTimeSum = 0.
         C_.cyclesAfterUpdate = 0

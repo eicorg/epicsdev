@@ -7,7 +7,8 @@ the underlying blob pattern.
 PVs representing image rows and statistics PVs are updated periodically.
 """
 # pylint: disable=invalid-name
-__version__= 'v3.4.1 2026-12-01'# using epicsdev 3.4.1
+# pylint: disable=line-too-long
+__version__= 'v3.4.2 2026-12-01'# using epicsdev 3.4.2
 import argparse
 from dataclasses import dataclass
 from time import perf_counter as timer

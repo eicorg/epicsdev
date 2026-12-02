@@ -63,16 +63,17 @@ class PyPage():
         print(f'pvplot command: {RowPlot}')
 
         self.rows = [
-            ['Device:', D, 'Server:', D + 'server', 'Version:', D + 'VERSION'],
-            ['Host:', D + 'HOSTNAME', 'StartTOD:', D + 'STARTTOD', 'Uptime:', D + 'UPTIME'],
-            ['CPU load:', D + 'CPU_LOAD', 'Heartbeat:', D + 'HEARTBEAT', 'CA conn.:', D + 'CA_CONN_COUNT'],
-            ['Status:', {D + 'status': span(3, 1)}, 'Cycle:', D + 'cycle', 'Verbose:', D + 'verbose'],
-            ['Sleep:', D + 'sleep', 'Cycle time:', D + 'cycleTime', 'View:', ViewImage],
-            ['Rows:', D + 'nRows', 'Cols:', D + 'nCols', 'Selected row:', D + 'oneRowIndex', 'One row:', D + 'oneRow'],
-            ['Blobs X:', D + 'nBlobsX', 'Blobs Y:', D + 'nBlobsY', 'Blob max:', D + 'blobMax', 'Grid X:', D + 'gridScaleX'],
-            ['Sigma X:', D + 'blobSigmaX', 'Sigma Y:', D + 'blobSigmaY', 'Noise:', D + 'noiseLevel'],
-            ['One-row mean:', D + 'oneRowMean', 'Std:', D + 'oneRowStd', 'Peak2Peak:', D + 'oneRowPeak2Peak', RowPlot],
-            ['Image:', {D + 'image': span(6, 1)}],
+            ['Device:', D, 'Server:', D+'server', 'Version:', D+'VERSION'],
+            ['Host:', D+'HOSTNAME', 'StartTOD:', D+'STARTTOD', 'Uptime:', D+'UPTIME'],
+            ['CPU load:', D+'CPU_LOAD', 'Heartbeat:', D+'HEARTBEAT', 'CA conn.:', D+'CA_CONN_COUNT'],
+            ['Status:', {D+'status': span(3, 1)}, 'Cycle:', D+'cycle', 'Verbose:', D+'verbose'],
+            ['Sleep:', D+'sleep', 'Cycle time:', D+'cycleTime', 'Grid X:', D+'gridScaleX'],
+            ['Rows:', D+'nRows', 'Cols:', D+'nCols', 'Selected row:', D+'oneRowIndex'],
+            ['Blobs X:', D+'nBlobsX', 'Blobs Y:', D+'nBlobsY', 'Blob max:', D+'blobMax'],
+            ['Sigma X:', D+'blobSigmaX', 'Sigma Y:', D+'blobSigmaY', 'Noise:', D+'noiseLevel'],
+            [RowPlot, {D+'oneRow': span(4)},_,_,_,],
+            ['One-row mean:', D+'oneRowMean', 'Std:', D+'oneRowStd', 'Peak2Peak:', D+'oneRowPeak2Peak'],
+            [ViewImage, {D+'image': span(5)},_,_,_,_],
         ]
 
 
