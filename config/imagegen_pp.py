@@ -71,9 +71,9 @@ class PyPage():
             ['Rows:', D+'nRows', 'Cols:', D+'nCols', 'Selected row:', D+'oneRowIndex'],
             ['Blobs X:', D+'nBlobsX', 'Blobs Y:', D+'nBlobsY', 'Blob max:', D+'blobMax'],
             ['Sigma X:', D+'blobSigmaX', 'Sigma Y:', D+'blobSigmaY', 'Noise:', D+'noiseLevel'],
-            [RowPlot, {D+'oneRow': span(4)},_,_,_,],
+            [RowPlot],# {D+'oneRow': span(4)},_,_,_,],
             ['One-row mean:', D+'oneRowMean', 'Std:', D+'oneRowStd', 'Peak2Peak:', D+'oneRowPeak2Peak'],
-            [ViewImage, {D+'image': span(5)},_,_,_,_],
+            [ViewImage],# {D+'image': span(5)},_,_,_,_],
         ]
 
 
