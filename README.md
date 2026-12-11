@@ -51,17 +51,18 @@ pip install pypeto pvplot
 python -m pypeto -f config/multiadc_pp
 ```
 
-Other examples include a single-waveform generator and a multi-peak image generator:
+Other examples include fast noisy waveform generator and a multi-peak image generator:
 
 ```bash
 python -m epicsdev.epicsdev
 python -m epicsdev.imagegen -r 30
 ```
 
-To control, monitor, and view plots and images:
+Quick GUIs for these examples:
 
 ```bash
-python -m pypeto -f config/imagegen_pp
+python -m pypeto -c config -f epicsdev
+python -m pypeto -c config -f imagegen
 ```
 
 See [imagegen usage](docs/imagegenUsage.md) for more details.
