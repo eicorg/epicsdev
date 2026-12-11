@@ -1,7 +1,7 @@
 """Simulated multi-channel ADC device server using epicsdev module."""
 # pylint: disable=invalid-name
 # pylint: disable=line-too-long
-__version__= 'v3.4.2 2026-12-01'# using epicsdev 3.4.1
+__version__= 'v3.4.2 2026-12-01'# using epicsdev 3.4.2
 from dataclasses import dataclass
 import time
 import argparse

@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "epicsdev"
 license = "BSD-3-Clause"
-version = "3.4.2"
+version = "3.4.3"
 authors = [
   { name="Andrey Sukhanov", email="sukhanov@bnl.gov" },
 ]
@@ -22,3 +22,8 @@ dependencies = [
 [project.urls]
 "Homepage" = "https://github.com/eicorg/epicsdev"
 "Bug Tracker" = "https://github.com/eicorg/epicsdev"
+
+[dependency-groups]
+dev = [
+  "pytest",
+]

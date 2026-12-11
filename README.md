@@ -66,7 +66,18 @@ python -m pypeto -f config/imagegen_pp
 
 See [imagegen usage](docs/imagegenUsage.md) for more details.
 
-### 4. Continuous Integration
+### 4. Run Unit Tests
+
+Install the development dependencies and run the pytest suite:
+
+```bash
+uv sync --all-extras
+uv run pytest
+```
+
+The tests cover PV publishing behavior, server-state handling, the demo server entry point, and direct execution of the demo polling function. Demo network servers are mocked, so the unit tests do not open EPICS ports.
+
+### 5. Continuous Integration
 To package `epicsdev`-based PVAccess servers as standalone Linux executables in your build pipeline, see the [Continuous Integration Guide](docs/epicsdev_continuous_integration.md) for PyInstaller build instructions and dependency requirements.
 
 ## Fully Functional PVAccess Servers Developed Using epicsdev

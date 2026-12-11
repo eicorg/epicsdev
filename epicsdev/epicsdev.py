@@ -2,7 +2,7 @@
 # pylint: disable=invalid-name
 # pylint: disable=line-too-long
 # pylint: disable=broad-exception-caught
-__version__= 'v3.4.2 2026-12-01'# Corrected CA_CONNECT_COUNT PV, no colons in autosaveFile
+__version__= 'v3.4.3 2026-12-10'# unit test, which covers PV publishing behavior, server-state handling, the demo server entry point, and direct execution of the demo polling function
 #TODO: publish with ifChanged=True, does not work for arrays
 #TODO: ifChanged does not work for enums
 
@@ -21,6 +21,7 @@ import p4p.nt
 from p4p.server import Server
 from p4p.server.thread import SharedPV
 from p4p.client.thread import Context
+import argparse
 
 #``````````````````Constants
 HOSTNAME = gethostname().split('.', 1)[0]
@@ -594,19 +595,20 @@ def sleep():
             printv('No changes to save')
     return sleeping
 
-#``````````````````Demo````````````````````````````````````````````````````````
-if __name__ == "__main__":
-    import argparse
+#``````````````````Demo``````````````````````````````````````````````````````
+_demo_rng = np.random.default_rng()
+_demo_sum = {'points': 0, 'time': 0.}
 
-    def myPVDefs():
-        """Example of PV definitions"""
-        F,T,U,LL,LH,SET = 'features','type','units','limitLow','limitHigh','setter'
-        alarm = {'valueAlarm':{'lowAlarmLimit':-9., 'highAlarmLimit':9.}}
-        return [    # device-specific PVs
+
+def demoPVDefs():
+    """Example of PV definitions for the epicsdev demo."""
+    F,T,U,LL,LH,SET = 'features','type','units','limitLow','limitHigh','setter'
+    alarm = {'valueAlarm':{'lowAlarmLimit':-9., 'highAlarmLimit':9.}}
+    return [
 ['noiseLevel',  'Noise amplitude',  1., {F:'W', U:'V'}],
 ['tAxis',       'Full scale of horizontal axis', [0.], {U:'S'}],
 ['recordLength','Max number of points',
-    100, {F:'W', T:'u32', LL:4,LH:1000000, SET:set_recordLength}],
+    100, {F:'W', T:'u32', LL:4,LH:1000000, SET:set_demo_record_length}],
 ['throughput', 'Performance metrics, points per second', 0., {U:'Mpts/s'}],
 ['c01Offset',   'Offset',                   0., {F:'W', U:'du'}],
 ['c01VoltsPerDiv',  'Vertical scale',       0.1, {F:'W', U:'V/du'}],
@@ -616,115 +618,110 @@ if __name__ == "__main__":
 ['waveform',    'int16 waveform',           [0], {T:'u16', U:'du'}],
 ['image',       'Image array',              np.zeros((1,1), dtype='int16')],
 ['alarm',       'PV with alarm',            0, {U:'du', **alarm}],
-        ]
+    ]
 
-    pargs = None
-    rng = np.random.default_rng()
-    _sum = {'points': 0, 'time': 0.}
 
-    def set_recordLength(value, *_):
-        """Record length have changed. The tAxis should be updated
-        accordingly."""
-        printi(f'Setting tAxis to {value}')
-        publish('tAxis', np.arange(value)*1.E-6)
+def set_demo_record_length(value, *_):
+    """Set the demo horizontal axis when recordLength changes."""
+    printi(f'Setting tAxis to {value}')
+    publish('tAxis', np.arange(value)*1.E-6)
 
-    def init(recordLength):
-        """Example of device initialization function"""
-        set_recordLength(recordLength)
 
-    def poll():
-        """Example of polling function. Called every cycle when server is running.
-            It returns time, spent in publishing data"""
-        wf = rng.random(pvv('recordLength'))*pvv('noiseLevel')# it takes 5ms for 1M points
-        wf /= pvv('c01VoltsPerDiv')
-        wf += pvv('c01Offset')
-        tstamp = time.time()
-        ts = timer()
-        publish('c01Waveform', wf, t=tstamp)
-        publish('waveform', wf*10, t=tstamp)
-        _sum['time'] += timer() - ts
-        _sum['points'] += len(wf)
-        publish('c01Peak2Peak', np.ptp(wf), t=tstamp)
-        publish('c01Mean', np.mean(wf), t=tstamp)
+def demo_init(recordLength):
+    """Initialize example device data."""
+    set_demo_record_length(recordLength)
 
-        # For demo purposes, we also publish the waveform as an image. That is not a typical use case, but it shows how to publish 2D arrays.
-        dim = int(np.sqrt(len(wf)))
-        array2d = (wf*10.)[:dim*dim].reshape([dim, dim])
-        publish('image', array2d.astype('int16'), t=tstamp)
 
-    def periodic_update():
-        """Perform periodic update"""
-        #printi(f'periodic update for {C_.cyclesSinceUpdate} cycles: {ElapsedTime}')
-        if state.startswith('Stop'):
-            publish('throughput', 0.)
-        else:
-            pointsPerSecond = _sum['points']/_sum['time']/1.E6
-            publish('throughput', round(pointsPerSecond,6))
-            printv(f'periodic update. Performance: {pointsPerSecond:.3g} Mpts/s')
-            _sum['points'] = 0
-            _sum['time'] = 0.
+def demo_poll():
+    """Publish one demo waveform and image update."""
+    wf = _demo_rng.random(pvv('recordLength'))*pvv('noiseLevel')
+    wf /= pvv('c01VoltsPerDiv')
+    wf += pvv('c01Offset')
+    tstamp = time.time()
+    ts = timer()
+    publish('c01Waveform', wf, t=tstamp)
+    publish('waveform', wf*10, t=tstamp)
+    _demo_sum['time'] += timer() - ts
+    _demo_sum['points'] += len(wf)
+    publish('c01Peak2Peak', np.ptp(wf), t=tstamp)
+    publish('c01Mean', np.mean(wf), t=tstamp)
 
-    # Parse command line arguments
+    dim = int(np.sqrt(len(wf)))
+    array2d = (wf*10.)[:dim*dim].reshape([dim, dim])
+    publish('image', array2d.astype('int16'), t=tstamp)
+
+
+def demo_periodic_update():
+    """Publish periodic demo performance metrics."""
+    if serverState().startswith('Stop'):
+        publish('throughput', 0.)
+    else:
+        points_per_second = _demo_sum['points']/_demo_sum['time']/1.E6
+        publish('throughput', round(points_per_second,6))
+        printv(f'periodic update. Performance: {points_per_second:.3g} Mpts/s')
+        _demo_sum['points'] = 0
+        _demo_sum['time'] = 0.
+
+
+def build_demo_parser():
+    """Build the command-line parser for the epicsdev demo."""
     parser = argparse.ArgumentParser(description = __doc__,
-    formatter_class=argparse.ArgumentDefaultsHelpFormatter,
-    epilog=f'{__version__}')
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+        epilog=__version__)
     parser.add_argument('-a', '--autosave', nargs='?', default='', help=
-'Autosave control. If not given, then autosave is enabled with default '
-'directory $OPERATIONS/app_store/pvCache when OPERATIONS is defined, '
-'otherwise /operations/app_store/pvCache. ' \
-'If given without argument, then autosave is disabled' \
-'If a file name is given, then it is used for autosave.')
+        'Autosave control. If not given, enable default autosaving.')
     parser.add_argument('-c', '--recall', action='store_false', help=
-'If given: Do not load initial values from pvCache file. That is useful when you want to start with default values, but do not want to disable autosave. By default, the initial values are loaded from the cache file if it exists.')
+        'Do not load initial values from pvCache.')
     parser.add_argument('-d', '--device', default='epicsDev:', help=
-'Device name, the PV name will be <device><index>:')
+        'Device name; the PV name is <device><index>:')
     parser.add_argument('-i', '--index', default='0', help=
-'Device index, the PV name will be <device><index>:') 
-    parser.add_argument('-l', '--list', nargs='?', default='/tmp/pvlist', help=(
-'Directory to save list of all generated PVs. If given without argument, then no list is saved.'))
+        'Device index')
+    parser.add_argument('-l', '--list', nargs='?', default='/tmp/pvlist', help=
+        'Directory to save the PV list')
     parser.add_argument('-p', '--putlogPV', nargs='?', default='putlog:dump', help=
-'PV name for logging put operations. If given without argument, then putlog is disabled')
-
-    # The rest of options are not essential, they can be controlled at runtime using PVs.
+        'PV used for logging put operations')
     parser.add_argument('-n', '--npoints', type=int, default=100, help=
-'Number of points in the waveform')
+        'Number of points in the waveform')
     parser.add_argument('-v', '--verbose', action='count', default=0, help=
-'Show more log messages (-vv: show even more)') 
-    pargs = parser.parse_args()
+        'Show debug messages')
+    return parser
+
+
+def main(argv=None, max_cycles=None):
+    """Run the epicsdev demo server.
+
+    max_cycles is a test-only convenience that limits loop iterations; it is
+    ignored by normal command-line execution.
+    """
+    pargs = build_demo_parser().parse_args(argv)
     print(pargs)
 
-    # Initialize epicsdev and PVs
     pargs.prefix = f'{pargs.device}{pargs.index}:'
-    PVs = init_epicsdev(pargs.prefix, myPVDefs(), pargs.verbose, None,
+    pvs = init_epicsdev(pargs.prefix, demoPVDefs(), pargs.verbose, None,
                     pargs.list, pargs.autosave, pargs.recall, pargs.putlogPV)
-    # Initialize the device using pargs if needed.
-    init(pargs.npoints)
-
-    # Start the Server. Use your set_server, if needed.
+    demo_init(pargs.npoints)
     set_server('Start')
 
-    # Main loop
-    # In this example, we just update the waveform,image and its stats in a loop,
-    # but in a real application, the loop can also read data from the device,
-    # and update PVs accordingly. The loop can be paused by setting server PV to 'Stop',
-    # and exited by setting server PV to 'Exit'.
-    # The performance metrics are updated every {PeriodicUpdateInterval} seconds.
-    server = Server(providers=[PVs])
-
+    server = Server(providers=[pvs])
     try:
         init_server(server)
         printi(f'Server started. Sleeping per cycle: {repr(pvv("sleep"))} S.')
-        while True:
+        cycle_count = 0
+        while max_cycles is None or cycle_count < max_cycles:
             state = serverState()
             if state.startswith('Exit'):
                 break
             if not state.startswith('Stop'):
-                poll()
-            if not sleep():# Sleep and update performance metrics periodically
-                periodic_update()
+                demo_poll()
+            if not sleep():
+                demo_periodic_update()
+            cycle_count += 1
     except KeyboardInterrupt:
         printi('Server interrupted and is exiting')
     finally:
-        #printi('Server cleanup starting', file=sys.stderr, flush=True)
         cleanup_server(server)
     printi('Server is exited')
+
+
+if __name__ == "__main__":
+    main()
