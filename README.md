@@ -89,7 +89,7 @@ Power Supplies
 
 Oscilloscopes
 * [Keysight (Agilent) DSO-X series](https://github.com/eicorg/epicsdev_osc_keysight_dsox)
-* [Rigol DHO series](https://github.com/eicorg/epicsdev_osc_rigol)
+* [Rigol DHO series](https://github.com/eicorg/epicsdev_osc_rigol_dho)
 * [Tektronix MSO and DPO series](https://github.com/eicorg/epicsdev_osc_tektronix_mso)
 * [LeCroy WaveRunner series](https://github.com/eicorg/epicsdev_osc_lecroy_waverunner)
 
